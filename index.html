@@ -178,16 +178,25 @@
   // ---- Level detection and styling ----
   const RX = {}; for (const [k, v] of Object.entries(C.levels)) RX[k] = new RegExp(v, "i");
   const levelsSeen = new Map();
-  let levelProp = C.levelProperty || null;
+  // ion's BIM/CAD tiler stores DGN levels as iModel categories: features carry
+  // numeric category / subcategory IDs, and the tileset metadata holds the names.
+  const catName = new Map(), subName = new Map();
+  function readNames(t) {
+    try {
+      const md = t && t.metadata; if (!md) return;
+      const add = (m, ids, names) => { if (ids && names) ids.forEach((id, i) => m.set(String(id), names[i])); };
+      add(catName, md.getProperty("categoryIds"), md.getProperty("categoryNames"));
+      add(subName, md.getProperty("subcategoryIds"), md.getProperty("subcategoryNames"));
+      log("Category names: " + catName.size + ", subcategory names: " + subName.size);
+    } catch (e) { log("No category names in tileset metadata: " + e); }
+  }
+  readNames(model);
+  const levelProp = C.levelProperty || null;
   function levelOf(f) {
-    if (!levelProp) {
-      const ids = f.getPropertyIds ? f.getPropertyIds() : [];
-      levelProp = ids.find((p) => /^level(name)?$/i.test(p)) || ids.find((p) => /level/i.test(p)) ||
-                  ids.find((p) => /category/i.test(p)) || null;
-      if (levelProp) log("Level property: " + levelProp + "   (all: " + ids.join(", ") + ")");
-    }
-    const v = levelProp ? f.getProperty(levelProp) : "";
-    return v == null ? "" : String(v);
+    if (levelProp) { const v = f.getProperty(levelProp); return v == null ? "" : String(v); }
+    const c = f.getProperty("category"), sc = f.getProperty("subcategory");
+    return (c != null && catName.get(String(c))) || (sc != null && subName.get(String(sc))) ||
+           (c != null ? "category " + c : "");
   }
   function classOf(level) {
     for (const k of ["hidden", "water2026", "water2050", "water2070", "barrier", "terrain"]) if (RX[k] && RX[k].test(level)) return k;
@@ -248,22 +257,51 @@
   // ---- Click for data ----
   const info = document.getElementById("info");
   info.querySelector(".close").onclick = () => { info.style.display = "none"; };
-  const NICE = (k) => k.replace(/^.*[.:/]/, "").replace(/_/g, " ");
-  new Cesium.ScreenSpaceEventHandler(scene.canvas).setInputAction((e) => {
+  const NICE = (k) => String(k).replace(/^.*[.:/]/, "").replace(/_/g, " ");
+  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  let elementService = null;
+  try { if (C.modelAssetId && Cesium.IonAssetElementService) elementService = Cesium.IonAssetElementService.fromAssetId(C.modelAssetId); } catch (e) { log("Element service: " + e); }
+  const SKIP = /^(element|category|subcategory|model|geometryClass)$/;
+  let clickSeq = 0;
+  new Cesium.ScreenSpaceEventHandler(scene.canvas).setInputAction(async (e) => {
     const f = scene.pick(e.position);
+    if (DEBUG) {
+      const p = scene.pickPositionSupported ? scene.pickPosition(e.position) : undefined;
+      const h = p ? Cesium.Cartographic.fromCartesian(p).height.toFixed(2) : "?";
+      const what = !f ? "nothing" : (f.tileset === google || f.primitive === google) ? "Google 3D Tiles" :
+                   (f instanceof Cesium.Cesium3DTileFeature ? "model: " + levelOf(f) : "other");
+      log("Click: " + what + "  ellipsoid height " + h + " m");
+    }
     if (!(f instanceof Cesium.Cesium3DTileFeature) || f.tileset === google) { info.style.display = "none"; return; }
-    const ids = f.getPropertyIds();
-    const rows = ids.map((k) => [k, f.getProperty(k)]).filter(([, v]) => v !== undefined && v !== null && v !== "" && typeof v !== "object");
-    const name = rows.find(([k]) => /structure.?id|^name$|label/i.test(k));
-    document.getElementById("infoTitle").textContent = name ? String(name[1]) : (levelOf(f) || "Model element");
-    document.getElementById("infoTable").innerHTML = rows.map(([k, v]) =>
-      "<tr><td>" + NICE(k).replace(/</g, "&lt;") + "</td><td>" + String(v).replace(/</g, "&lt;") + "</td></tr>").join("");
+    const seq = ++clickSeq;
+    const level = levelOf(f);
+    document.getElementById("infoTitle").textContent = level || "Model element";
+    const table = document.getElementById("infoTable");
+    table.innerHTML = "<tr><td>Level</td><td>" + esc(level) + "</td></tr><tr><td colspan=2>Loading element data...</td></tr>";
     info.style.display = "block";
+    const id = Cesium.IonAssetElementService ? Cesium.IonAssetElementService.getElementId(f) : undefined;
+    if (!elementService || !id) { table.innerHTML = "<tr><td>Level</td><td>" + esc(level) + "</td></tr>"; return; }
+    try {
+      const el = await elementService.getElement(id);
+      if (seq !== clickSeq) return;
+      const props = Object.entries((el && el.properties) || {})
+        .map(([k, v]) => [k, v && typeof v === "object" ? (v.displayValue ?? v.value) : v])
+        .filter(([k, v]) => v !== undefined && v !== null && v !== "" && typeof v !== "object" && !SKIP.test(k));
+      props.sort((a, b) => (/flood/i.test(b[0]) - /flood/i.test(a[0])));
+      const name = props.find(([k]) => /structure.?id|^name$|label/i.test(NICE(k)));
+      if (name) document.getElementById("infoTitle").textContent = String(name[1]);
+      table.innerHTML = "<tr><td>Level</td><td>" + esc(level) + "</td></tr>" +
+        props.map(([k, v]) => "<tr><td>" + esc(NICE(k)) + "</td><td>" + esc(v) + "</td></tr>").join("");
+    } catch (err) {
+      if (seq !== clickSeq) return;
+      log("getElement failed: " + err);
+      table.innerHTML = "<tr><td>Level</td><td>" + esc(level) + "</td></tr>";
+    }
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
   // ---- Debug helpers for the go/no-go check ----
   if (DEBUG) {
-    log("DEBUG: V = print camera view, L = list levels, +/- = raise/lower model 0.1 m, PageUp/PageDown = 1 m");
+    log("DEBUG: click = picked level + ground height, V = print camera view, L = list levels, +/- = raise/lower model 0.1 m, PageUp/PageDown = 1 m");
     window.addEventListener("keydown", (e) => {
       if (e.key === "v" || e.key === "V") {
         const c = viewer.camera.positionCartographic;
