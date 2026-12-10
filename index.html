@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>River Bridge Corridor flood resilience: 3D viewer</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.148/Build/Cesium/Widgets/widgets.css">
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.148/Build/Cesium/Cesium.js"></script>
+<script src="config.js"></script>
+<style>
+  :root { --cardinal:#990000; --ink:#111; --grey:#f2f2f2; --mid:#6b6b6b; --water:#1f6fb2; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; font-family:"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); background:#000; }
+  header { position:fixed; top:0; left:0; right:0; z-index:10; background:var(--cardinal); color:#fff;
+           padding:8px 14px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .who { font-size:13px; opacity:.92; }
+  header .chal { font-size:12px; opacity:.8; margin-left:auto; }
+  #cesiumContainer { position:absolute; top:0; left:0; right:0; bottom:0; }
+  #panel { position:fixed; z-index:9; left:12px; top:64px; width:268px; background:rgba(255,255,255,.96);
+           border-top:4px solid var(--cardinal); box-shadow:0 2px 10px rgba(0,0,0,.35); padding:10px 12px 12px; font-size:13px; }
+  #panel h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mid); margin:10px 0 5px; }
+  #panel h2:first-child { margin-top:0; }
+  .row { display:flex; gap:5px; flex-wrap:wrap; }
+  button { font:inherit; font-size:13px; border:1px solid #222; background:#fff; color:#111; padding:6px 9px; cursor:pointer; border-radius:2px; min-height:34px; }
+  button.on { background:#111; color:#fff; }
+  button.water.on { background:var(--water); border-color:var(--water); }
+  button:focus-visible { outline:3px solid var(--cardinal); outline-offset:1px; }
+  .lvl { font-size:12px; color:#333; margin-top:6px; line-height:1.35; }
+  .lvl b { color:var(--water); }
+  .legend { display:grid; grid-template-columns:14px 1fr; gap:3px 7px; font-size:12px; align-items:center; }
+  .sw { width:14px; height:10px; display:inline-block; border:1px solid rgba(0,0,0,.25); }
+  #toggle { display:none; }
+  #status { position:fixed; z-index:9; left:50%; transform:translateX(-50%); bottom:40px; background:rgba(17,17,17,.88); color:#fff;
+            padding:8px 12px; font-size:13px; max-width:90vw; border-left:4px solid var(--cardinal); }
+  #status:empty { display:none; }
+  #info { position:fixed; z-index:9; right:12px; top:64px; width:300px; max-height:65vh; overflow:auto; background:#fff;
+          border-top:4px solid var(--cardinal); box-shadow:0 2px 10px rgba(0,0,0,.35); padding:10px 12px; font-size:12px; display:none; }
+  #info h3 { margin:0 0 6px; font-size:14px; }
+  #info table { border-collapse:collapse; width:100%; }
+  #info td { border-bottom:1px solid #e3e3e3; padding:3px 4px; vertical-align:top; }
+  #info td:first-child { color:var(--mid); width:45%; }
+  #info .close { float:right; min-height:0; padding:1px 7px; }
+  #debug { position:fixed; z-index:9; right:12px; bottom:40px; width:330px; max-height:45vh; overflow:auto; background:#fffbe6;
+           border:1px solid #999; padding:8px; font:11px/1.35 Consolas,monospace; display:none; white-space:pre-wrap; }
+  .cesium-viewer-bottom { bottom:2px; }
+  @media (max-width:700px) {
+    header { padding:6px 10px; } header h1 { font-size:14px; } header .who { font-size:11px; } header .chal { display:none; }
+    #panel { left:0; right:0; top:auto; bottom:0; width:auto; padding:8px 10px 10px; max-height:52vh; overflow:auto; }
+    #panel.collapsed .body { display:none; }
+    #toggle { display:block; width:100%; margin-bottom:6px; }
+    #info { left:8px; right:8px; width:auto; top:56px; max-height:40vh; }
+    #status { bottom:auto; top:96px; }
+    .cesium-viewer-bottom { bottom:auto; top:52px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>River Bridge Corridor flood resilience: 3D model</h1>
+  <span class="who">Joseph Mondragon, University of Southern California</span>
+  <span class="chal">ASPRS 2026 Bentley Infrastructure Resilience Challenge</span>
+</header>
+<div id="cesiumContainer"></div>
+
+<div id="panel">
+  <button id="toggle" aria-expanded="true">Hide controls</button>
+  <div class="body">
+    <h2>50-year flood</h2>
+    <div class="row" id="waterBtns">
+      <button class="water" data-w="none">None</button>
+      <button class="water" data-w="2026">2026</button>
+      <button class="water" data-w="2050">2050</button>
+      <button class="water" data-w="2070">2070</button>
+    </div>
+    <div class="lvl" id="waterNote"></div>
+
+    <h2>Proposed barrier, 3.2 m MSL</h2>
+    <div class="row"><button id="barrierBtn">Show barrier</button></div>
+
+    <h2>Go to</h2>
+    <div class="row">
+      <button data-v="overview">Overview</button>
+      <button data-v="westLow">West approach low point</button>
+      <button data-v="bridge">Bridge and piers</button>
+      <button data-v="eastApproach">East approach</button>
+    </div>
+
+    <h2>Background</h2>
+    <div class="row">
+      <button id="ctxReal">Real-world 3D</button>
+      <button id="ctxModel">Model terrain only</button>
+    </div>
+
+    <h2>Structures (water above floor)</h2>
+    <div class="legend">
+      <span class="sw" style="background:#7a0000"></span><span>From 2026</span>
+      <span class="sw" style="background:#d11a1a"></span><span>From 2050</span>
+      <span class="sw" style="background:#f08a24"></span><span>From 2070</span>
+      <span class="sw" style="background:#f6c9c9"></span><span>Water at grounds only</span>
+    </div>
+    <div class="lvl">Tap a building for its flood data. Heights in m above mean sea level (1983-2001 epoch).</div>
+  </div>
+</div>
+
+<div id="info" role="dialog" aria-label="Element data"><button class="close" aria-label="Close">×</button><h3 id="infoTitle"></h3><table id="infoTable"></table></div>
+<div id="status"></div>
+<div id="debug"></div>
+
+<script>
+(async function () {
+  const C = window.VIEWER_CONFIG;
+  const params = new URLSearchParams(location.search);
+  const DEBUG = params.has("debug");
+  const statusEl = document.getElementById("status");
+  const debugEl = document.getElementById("debug");
+  const setStatus = (t) => { statusEl.textContent = t || ""; };
+  const log = (t) => { if (DEBUG) { debugEl.style.display = "block"; debugEl.textContent += t + "\n"; } console.log(t); };
+
+  // Report numbers (Table 1 of the report), shown under the water buttons.
+  const WATER = {
+    "2026": "Still-water level <b>1.84 m</b> (range 1.35-1.99). 256 structures with water above the floor.",
+    "2050": "Still-water level <b>2.20 m</b> (range 1.54-2.49). 386 structures with water above the floor.",
+    "2070": "Still-water level <b>2.59 m</b> (range 1.70-3.06). 526 structures with water above the floor.",
+    "none": "Water surfaces hidden.",
+  };
+
+  if (!C.ionToken || C.ionToken.startsWith("PASTE")) {
+    setStatus("Setup needed: add the Cesium ion token in config.js.");
+    return;
+  }
+  Cesium.Ion.defaultAccessToken = C.ionToken;
+
+  const viewer = new Cesium.Viewer("cesiumContainer", {
+    baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+    sceneModePicker: false, navigationHelpButton: false, animation: false, timeline: false,
+    fullscreenButton: false, infoBox: false, selectionIndicator: false,
+  });
+  const scene = viewer.scene;
+  scene.globe.show = false;               // Google 3D Tiles provide the ground
+  scene.globe.baseColor = Cesium.Color.fromCssColorString("#2b2b2b");
+  scene.fog.enabled = false;
+  scene.skyAtmosphere.show = true;
+  scene.backgroundColor = Cesium.Color.fromCssColorString("#1a1a1a");
+  viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
+
+  // ---- Real-world context: Google Photorealistic 3D Tiles through ion ----
+  let google = null;
+  try {
+    google = await Cesium.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
+    scene.primitives.add(google);
+  } catch (e) { log("Google 3D Tiles failed: " + e); setStatus("Real-world 3D tiles did not load; showing the model only."); }
+
+  // ---- Model assets ----
+  const offsetMatrix = (tileset) => {
+    const c = tileset.boundingSphere.center;
+    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(c);
+    const d = new Cesium.Cartesian3(C.eastOffsetM || 0, C.northOffsetM || 0, C.heightOffsetM || 0);
+    const world = Cesium.Matrix4.multiplyByPointAsVector(enu, d, new Cesium.Cartesian3());
+    return Cesium.Matrix4.fromTranslation(world);
+  };
+  async function loadAsset(id, name) {
+    if (!id) return null;
+    try {
+      const t = await Cesium.Cesium3DTileset.fromIonAssetId(id, { maximumScreenSpaceError: 8 });
+      t.modelMatrix = offsetMatrix(t);
+      scene.primitives.add(t);
+      t._viewerName = name;
+      log("Loaded asset " + id + " (" + name + ")");
+      return t;
+    } catch (e) { log("Asset " + id + " failed: " + e); setStatus("Could not load model asset " + id + "."); return null; }
+  }
+  const model = await loadAsset(C.modelAssetId, "model");
+  const layerSets = {};
+  for (const [k, id] of Object.entries(C.layerAssets || {})) layerSets[k] = await loadAsset(id, k);
+  if (!C.modelAssetId && !Object.values(layerSets).some(Boolean)) setStatus("Model not added yet: showing the real causeway only.");
+
+  // ---- Level detection and styling ----
+  const RX = {}; for (const [k, v] of Object.entries(C.levels)) RX[k] = new RegExp(v, "i");
+  const levelsSeen = new Map();
+  let levelProp = C.levelProperty || null;
+  function levelOf(f) {
+    if (!levelProp) {
+      const ids = f.getPropertyIds ? f.getPropertyIds() : [];
+      levelProp = ids.find((p) => /^level(name)?$/i.test(p)) || ids.find((p) => /level/i.test(p)) ||
+                  ids.find((p) => /category/i.test(p)) || null;
+      if (levelProp) log("Level property: " + levelProp + "   (all: " + ids.join(", ") + ")");
+    }
+    const v = levelProp ? f.getProperty(levelProp) : "";
+    return v == null ? "" : String(v);
+  }
+  function classOf(level) {
+    for (const k of ["hidden", "water2026", "water2050", "water2070", "barrier", "terrain"]) if (RX[k] && RX[k].test(level)) return k;
+    return "other";
+  }
+  const WATER_COLOR = Cesium.Color.fromCssColorString("#1f6fb2").withAlpha(0.6);
+  let water = C.startWater || "2026", barrier = false, ctx = "real";
+  function styleFeature(f) {
+    const lv = levelOf(f), k = classOf(lv);
+    if (DEBUG) levelsSeen.set(lv, (levelsSeen.get(lv) || 0) + 1);
+    if (k.startsWith("water")) { f.show = k === "water" + water; f.color = WATER_COLOR; }
+    else if (k === "hidden") f.show = false;
+    else if (k === "barrier") f.show = barrier;
+    else if (k === "terrain") f.show = ctx === "model";
+    else f.show = true;
+  }
+  function forEachFeature(content, fn) {
+    if (!content) return;
+    const n = content.featuresLength || 0;
+    for (let i = 0; i < n; i++) fn(content.getFeature(i));
+    const inner = content.innerContents;
+    if (inner) inner.forEach((c) => forEachFeature(c, fn));
+  }
+  const styled = new Set();
+  if (model) {
+    model.tileLoad.addEventListener((tile) => { forEachFeature(tile.content, styleFeature); styled.add(tile); });
+    model.tileUnload.addEventListener((tile) => styled.delete(tile));
+  }
+  function restyle() {
+    styled.forEach((tile) => forEachFeature(tile.content, styleFeature));
+    for (const k of ["2026", "2050", "2070"]) if (layerSets["water" + k]) layerSets["water" + k].show = water === k;
+    if (layerSets.barrier) layerSets.barrier.show = barrier;
+    document.querySelectorAll("#waterBtns button").forEach((b) => b.classList.toggle("on", b.dataset.w === water));
+    document.getElementById("waterNote").innerHTML = WATER[water];
+    const bb = document.getElementById("barrierBtn");
+    bb.classList.toggle("on", barrier); bb.textContent = barrier ? "Hide barrier" : "Show barrier";
+    if (google) google.show = ctx === "real";
+    scene.skyAtmosphere.show = ctx === "real" && !!google;  // no white haze under an empty globe
+    document.getElementById("ctxReal").classList.toggle("on", ctx === "real");
+    document.getElementById("ctxModel").classList.toggle("on", ctx === "model");
+  }
+
+  // ---- Controls ----
+  document.querySelectorAll("#waterBtns button").forEach((b) => b.onclick = () => { water = b.dataset.w; restyle(); });
+  document.getElementById("barrierBtn").onclick = () => { barrier = !barrier; restyle(); };
+  document.getElementById("ctxReal").onclick = () => { ctx = "real"; restyle(); };
+  document.getElementById("ctxModel").onclick = () => { ctx = "model"; restyle(); };
+  function fly(name, dur) {
+    const v = C.views[name]; if (!v) return;
+    viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(v[0], v[1], v[2]),
+      orientation: { heading: Cesium.Math.toRadians(v[3]), pitch: Cesium.Math.toRadians(v[4]), roll: 0 }, duration: dur ?? 2 });
+  }
+  document.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => fly(b.dataset.v));
+  const panel = document.getElementById("panel"), tg = document.getElementById("toggle");
+  tg.onclick = () => { const c = panel.classList.toggle("collapsed"); tg.textContent = c ? "Show controls" : "Hide controls"; tg.setAttribute("aria-expanded", String(!c)); };
+  if (window.innerWidth <= 700) tg.onclick();
+
+  // ---- Click for data ----
+  const info = document.getElementById("info");
+  info.querySelector(".close").onclick = () => { info.style.display = "none"; };
+  const NICE = (k) => k.replace(/^.*[.:/]/, "").replace(/_/g, " ");
+  new Cesium.ScreenSpaceEventHandler(scene.canvas).setInputAction((e) => {
+    const f = scene.pick(e.position);
+    if (!(f instanceof Cesium.Cesium3DTileFeature) || f.tileset === google) { info.style.display = "none"; return; }
+    const ids = f.getPropertyIds();
+    const rows = ids.map((k) => [k, f.getProperty(k)]).filter(([, v]) => v !== undefined && v !== null && v !== "" && typeof v !== "object");
+    const name = rows.find(([k]) => /structure.?id|^name$|label/i.test(k));
+    document.getElementById("infoTitle").textContent = name ? String(name[1]) : (levelOf(f) || "Model element");
+    document.getElementById("infoTable").innerHTML = rows.map(([k, v]) =>
+      "<tr><td>" + NICE(k).replace(/</g, "&lt;") + "</td><td>" + String(v).replace(/</g, "&lt;") + "</td></tr>").join("");
+    info.style.display = "block";
+  }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+  // ---- Debug helpers for the go/no-go check ----
+  if (DEBUG) {
+    log("DEBUG: V = print camera view, L = list levels, +/- = raise/lower model 0.1 m, PageUp/PageDown = 1 m");
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "v" || e.key === "V") {
+        const c = viewer.camera.positionCartographic;
+        log("[" + Cesium.Math.toDegrees(c.longitude).toFixed(5) + ", " + Cesium.Math.toDegrees(c.latitude).toFixed(5) + ", " +
+            c.height.toFixed(0) + ", " + Cesium.Math.toDegrees(viewer.camera.heading).toFixed(0) + ", " + Cesium.Math.toDegrees(viewer.camera.pitch).toFixed(0) + "]");
+      }
+      if (e.key === "l" || e.key === "L") {
+        log("Levels seen (" + levelsSeen.size + "):"); [...levelsSeen].sort().forEach(([l, n]) => log("  " + classOf(l).padEnd(9) + " " + n + "  " + l));
+      }
+      if (["+", "-", "PageUp", "PageDown"].includes(e.key)) {
+        const step = { "+": 0.1, "-": -0.1, PageUp: 1, PageDown: -1 }[e.key];
+        C.heightOffsetM = +(C.heightOffsetM + step).toFixed(3);
+        [model, ...Object.values(layerSets)].filter(Boolean).forEach((t) => t.modelMatrix = offsetMatrix(t));
+        log("heightOffsetM = " + C.heightOffsetM);
+      }
+    });
+    scene.globe.depthTestAgainstTerrain = false;
+  }
+
+  restyle();
+  fly(params.get("view") || C.startView, 0);
+  if (params.get("water")) { water = params.get("water"); restyle(); }
+  setTimeout(() => setStatus(""), 6000);
+})();
+</script>
+</body>
+</html>
