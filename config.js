@@ -20,7 +20,8 @@ window.VIEWER_CONFIG = {
   //    m MSL, so with Height Reference = NAVD88 the correction is -0.244.
   //    If ion ignored NAVD88 (model floats ~26 m up): -0.244 + N, with
   //    N = -25.754 m (GEOID18 at the bridge) -> -25.998.
-  heightOffsetM: -0.244,
+  //    2026-12-09: ion ignored NAVD88 (model sat ~26 m high in the debug view), so -25.998.
+  heightOffsetM: -25.998,
   // Small horizontal nudge if the model sits a few metres off (metres).
   eastOffsetM: 0,
   northOffsetM: 0,
