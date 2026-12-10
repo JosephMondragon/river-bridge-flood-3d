@@ -164,6 +164,11 @@
     if (!id) return null;
     try {
       const t = await Cesium.Cesium3DTileset.fromIonAssetId(id, { maximumScreenSpaceError: 8, backFaceCulling: false });
+      // Light every face from the side the camera sees, so surfaces built facing down (the 2070 water) aren't drawn dark
+      t.customShader = new Cesium.CustomShader({ fragmentShaderText:
+        "void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {\n" +
+        "  if (dot(material.normalEC, -fsInput.attributes.positionEC) < 0.0) material.normalEC = -material.normalEC;\n" +
+        "}\n" });
       t.modelMatrix = offsetMatrix(t);
       scene.primitives.add(t);
       t._viewerName = name;
