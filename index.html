@@ -6,7 +6,7 @@
 <title>River Bridge Corridor flood resilience: 3D viewer</title>
 <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.148/Build/Cesium/Widgets/widgets.css">
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.148/Build/Cesium/Cesium.js"></script>
-<script src="config.js"></script>
+<script>document.write('<script src="config.js?t=' + Date.now() + '"><\/script>');</script>
 <style>
   :root { --cardinal:#990000; --ink:#111; --grey:#f2f2f2; --mid:#6b6b6b; --water:#1f6fb2; }
   * { box-sizing:border-box; }
@@ -163,7 +163,7 @@
   async function loadAsset(id, name) {
     if (!id) return null;
     try {
-      const t = await Cesium.Cesium3DTileset.fromIonAssetId(id, { maximumScreenSpaceError: 8 });
+      const t = await Cesium.Cesium3DTileset.fromIonAssetId(id, { maximumScreenSpaceError: 8, backFaceCulling: false });
       t.modelMatrix = offsetMatrix(t);
       scene.primitives.add(t);
       t._viewerName = name;
