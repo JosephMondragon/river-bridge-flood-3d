@@ -203,7 +203,7 @@
     for (const k of ["hidden", "water2026", "water2050", "water2070", "barrier", "terrain"]) if (RX[k] && RX[k].test(level)) return k;
     return "other";
   }
-  const WATER_COLOR = Cesium.Color.fromCssColorString("#1f6fb2").withAlpha(0.6);
+  const WATER_COLOR = Cesium.Color.fromCssColorString("#3fb6ff").withAlpha(0.8);
   let water = C.startWater || "2026", barrier = false, ctx = "real";
   let probeMode = false;   // debug height check: show only the DTM
   function styleFeature(f) {
