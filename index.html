@@ -169,6 +169,8 @@
         "void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {\n" +
         "  if (dot(material.normalEC, -fsInput.attributes.positionEC) < 0.0) material.normalEC = -material.normalEC;\n" +
         "}\n" });
+      // Water colour replaces the DGN element colour (default multiplies it, so dark 2070 elements stayed dark); white = untouched
+      t.colorBlendMode = Cesium.Cesium3DTileColorBlendMode.MIX; t.colorBlendAmount = 1.0;
       t.modelMatrix = offsetMatrix(t);
       scene.primitives.add(t);
       t._viewerName = name;
