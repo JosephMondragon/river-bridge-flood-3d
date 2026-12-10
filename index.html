@@ -209,7 +209,7 @@
   function styleFeature(f) {
     const lv = levelOf(f), k = classOf(lv);
     if (DEBUG) levelsSeen.set(lv, (levelsSeen.get(lv) || 0) + 1);
-    if (probeMode) { f.show = k === "terrain"; return; }
+    if (probeMode) { f.show = k === probeMode; return; }
     if (k.startsWith("water")) { f.show = k === "water" + water; f.color = WATER_COLOR; }
     else if (k === "hidden") f.show = false;
     else if (k === "barrier") f.show = barrier;
@@ -338,7 +338,7 @@
     try {
       const others = [model, ...Object.values(layerSets)].filter(Boolean);
       const g = await scene.sampleHeightMostDetailed(grid(), others);
-      probeMode = true; restyle(); await new Promise((res) => setTimeout(res, 1500));
+      probeMode = "terrain"; restyle(); await new Promise((res) => setTimeout(res, 1500));
       const d = await scene.sampleHeightMostDetailed(grid(), [google]);
       probeMode = false; restyle();
       const diffs = [];
@@ -347,6 +347,17 @@
       const q = (x) => diffs.length ? diffs[Math.floor(x * (diffs.length - 1))].toFixed(2) : "n/a";
       log("Height check (Google ground minus model DTM, m), " + diffs.length + " points: 10% " + q(0.1) + ", 25% " + q(0.25) + ", median " + q(0.5) + ", 75% " + q(0.75));
       log("(heightOffsetM now " + C.heightOffsetM + ")");
+      // Water surfaces: where they are and how high, per year
+      for (const y of ["2026", "2050", "2070"]) {
+        probeMode = "water" + y; restyle(); await new Promise((res) => setTimeout(res, 1500));
+        const w = await scene.sampleHeightMostDetailed(grid(), [google]);
+        const z = [], dep = [];
+        w.forEach((p, i) => { if (Number.isFinite(p.height) && p.height !== 0) { z.push(p.height - C.heightOffsetM); if (Number.isFinite(g[i].height)) dep.push(p.height - g[i].height); } });
+        z.sort((a, b) => a - b); dep.sort((a, b) => a - b);
+        const md = (a) => a.length ? a[Math.floor(0.5 * (a.length - 1))].toFixed(2) : "n/a";
+        log("Water " + y + ": " + z.length + "/" + (n * n) + " points hit, surface z min " + (z.length ? z[0].toFixed(2) : "n/a") + " median " + md(z) + " max " + (z.length ? z[z.length - 1].toFixed(2) : "n/a") + " m MSL, median above Google ground " + md(dep) + " m");
+      }
+      probeMode = false; restyle();
     } catch (e) { probeMode = false; restyle(); log("Height check failed: " + e); }
   }
   restyle();
