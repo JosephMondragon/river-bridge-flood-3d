@@ -38,7 +38,7 @@ window.VIEWER_CONFIG = {
     terrain: "FLOOD_TERRAIN_DTM",
     // Always hidden online: level CL holds a 56 m vertical centreline marker
     // from the original Bridge Master that shows as a white line in Cesium.
-    hidden: "^(CL|BRIDGE_CHECKS|FLOOD_LABELS|SCOUR)$",
+    hidden: "^(CL|BRIDGE_CHECKS|FLOOD_LABELS|SCOUR|Seawall and Dock|Mechanics|Cut Geometry|A-.*|S-.*)$",
   },
   // Property that holds the level name. Leave "" to detect it automatically.
   levelProperty: "",
