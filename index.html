@@ -258,8 +258,13 @@
   document.getElementById("barrierBtn").onclick = () => { barrier = !barrier; restyle(); };
   document.getElementById("ctxReal").onclick = () => { ctx = "real"; restyle(); };
   document.getElementById("ctxModel").onclick = () => { ctx = "model"; restyle(); };
+  // While Google tiles are still coarse, camera collision can push the camera hundreds of metres up.
+  // Remember the last requested view and re-apply it once the tiles for that view have loaded, unless the user moved.
+  let lastView = null, userMoved = false;
+  ["pointerdown", "wheel", "touchstart"].forEach((ev) => viewer.canvas.addEventListener(ev, () => { userMoved = true; }, { passive: true }));
   function fly(name, dur) {
     const v = C.views[name]; if (!v) return;
+    lastView = name; userMoved = false;
     viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(v[0], v[1], v[2]),
       orientation: { heading: Cesium.Math.toRadians(v[3]), pitch: Cesium.Math.toRadians(v[4]), roll: 0 }, duration: dur ?? 2 });
   }
@@ -373,6 +378,10 @@
   }
   restyle();
   fly(params.get("view") || C.startView, 0);
+  if (google) {
+    const reapply = () => { google.allTilesLoaded.removeEventListener(reapply); if (lastView && !userMoved) fly(lastView, 0); };
+    google.allTilesLoaded.addEventListener(reapply);
+  }
   if (DEBUG) setTimeout(heightCheck, 8000);
   if (params.get("water")) { water = params.get("water"); restyle(); }
   setTimeout(() => setStatus(""), 6000);
