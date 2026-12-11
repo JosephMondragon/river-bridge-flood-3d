@@ -185,6 +185,9 @@
 
   // ---- Level detection and styling ----
   const RX = {}; for (const [k, v] of Object.entries(C.levels)) RX[k] = new RegExp(v, "i");
+  // Debug only: ?hide=<regex> hides extra levels, ?only=<regex> shows only matching levels (to find stray lines)
+  if (DEBUG && params.get("hide")) RX.hidden = new RegExp("(" + (C.levels.hidden || "^$^") + ")|(" + params.get("hide") + ")", "i");
+  const ONLY = DEBUG && params.get("only") ? new RegExp(params.get("only"), "i") : null;
   const levelsSeen = new Map();
   // ion's BIM/CAD tiler stores DGN levels as iModel categories: features carry
   // numeric category / subcategory IDs, and the tileset metadata holds the names.
@@ -217,6 +220,7 @@
     const lv = levelOf(f), k = classOf(lv);
     if (DEBUG) levelsSeen.set(lv, (levelsSeen.get(lv) || 0) + 1);
     if (probeMode) { f.show = k === probeMode; return; }
+    if (ONLY && !ONLY.test(lv)) { f.show = false; return; }
     if (k.startsWith("water")) { f.show = k === "water" + water; f.color = WATER_COLOR; }
     else if (k === "hidden") f.show = false;
     else if (k === "barrier") f.show = barrier;
