@@ -216,7 +216,9 @@
   const WATER_COLOR = Cesium.Color.fromCssColorString("#3fb6ff").withAlpha(0.8);
   let water = C.startWater || "2026", barrier = false, ctx = "real";
   let probeMode = false;   // debug height check: show only the DTM
+  const HIDE_EL = new Set((C.hiddenElements || []).map(String));  // single elements to hide (ids from the ?debug=1 click log)
   function styleFeature(f) {
+    if (HIDE_EL.size && HIDE_EL.has(String(f.getProperty("element")))) { f.show = false; return; }
     const lv = levelOf(f), k = classOf(lv);
     if (DEBUG) levelsSeen.set(lv, (levelsSeen.get(lv) || 0) + 1);
     if (probeMode) { f.show = k === probeMode; return; }
@@ -291,7 +293,8 @@
       const h = p ? Cesium.Cartographic.fromCartesian(p).height.toFixed(2) : "?";
       const what = !f ? "nothing" : (f.tileset === google || f.primitive === google) ? "Google 3D Tiles" :
                    (f instanceof Cesium.Cesium3DTileFeature ? "model: " + levelOf(f) : "other");
-      log("Click: " + what + "  ellipsoid height " + h + " m");
+      const eid = f instanceof Cesium.Cesium3DTileFeature && f.tileset !== google ? f.getProperty("element") : undefined;
+      log("Click: " + what + (eid != null ? "  element " + eid : "") + "  ellipsoid height " + h + " m");
     }
     if (!(f instanceof Cesium.Cesium3DTileFeature) || f.tileset === google) { info.style.display = "none"; return; }
     const seq = ++clickSeq;
