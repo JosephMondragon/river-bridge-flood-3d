@@ -260,12 +260,13 @@
   document.getElementById("ctxModel").onclick = () => { ctx = "model"; restyle(); };
   // While Google tiles are still coarse, camera collision can push the camera hundreds of metres up.
   // Remember the last requested view and re-apply it once the tiles for that view have loaded, unless the user moved.
+  // Camera collision against Google tiles throws the camera ~370 m up (seen 20-40 s after load, whenever it is on), so keep it off.
+  scene.screenSpaceCameraController.enableCollisionDetection = false;
   let lastView = null, userMoved = false, guardFrom = 0, guardUntil = 0;
-  ["pointerdown", "wheel", "touchstart"].forEach((ev) => viewer.canvas.addEventListener(ev, () => { userMoved = true; scene.screenSpaceCameraController.enableCollisionDetection = true; }, { passive: true }));
+  ["pointerdown", "wheel", "touchstart"].forEach((ev) => viewer.canvas.addEventListener(ev, () => { userMoved = true; }, { passive: true }));
   function fly(name, dur) {
     const v = C.views[name]; if (!v) return;
-    lastView = name; userMoved = false; guardFrom = Date.now() + (dur ?? 2) * 1000 + 200; guardUntil = guardFrom + 20000;
-    scene.screenSpaceCameraController.enableCollisionDetection = false;  // coarse Google tiles push the camera up while loading
+    lastView = name; userMoved = false; guardFrom = Date.now() + (dur ?? 2) * 1000 + 200; guardUntil = Infinity;  // hold until the user moves the camera
     viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(v[0], v[1], v[2]),
       orientation: { heading: Cesium.Math.toRadians(v[3]), pitch: Cesium.Math.toRadians(v[4]), roll: 0 }, duration: dur ?? 2 });
   }
@@ -379,10 +380,9 @@
   }
   restyle();
   fly(params.get("view") || C.startView, 0);
-  // For 20 s after each view change, put the camera back if something other than the user moved it
+  // After each view change, put the camera back if something other than the user moves it
   scene.postRender.addEventListener(() => {
     const now = Date.now();
-    if (now > guardUntil && !userMoved) scene.screenSpaceCameraController.enableCollisionDetection = true;
     if (!lastView || userMoved || now < guardFrom || now > guardUntil) return;
     const v = C.views[lastView], c = viewer.camera.positionCartographic;
     if (Math.abs(c.height - v[2]) > 5) viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(v[0], v[1], v[2]),
