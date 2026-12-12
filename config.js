@@ -40,6 +40,9 @@ window.VIEWER_CONFIG = {
     // from the original Bridge Master that shows as a white line in Cesium.
     hidden: "^(CL|BRIDGE_CHECKS|FLOOD_LABELS|SCOUR|Seawall and Dock|Mechanics|Cut Geometry|A-.*|S-.*|Piles|Misc Wood|Misc Hardware|Misc Infrastructure|Guard and Hand Rail|Hand Rail)$",
   },
+  // Single elements to hide (ids from the ?debug=1 click log). 3298534907229 = the flat
+  // NOT_ASSESSED footprint slab floating around the west bascule pier base.
+  hiddenElements: ["3298534907229"],
   // Property that holds the level name. Leave "" to detect it automatically.
   levelProperty: "",
 
